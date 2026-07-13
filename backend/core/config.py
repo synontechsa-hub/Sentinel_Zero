@@ -4,23 +4,28 @@ from typing import List
 
 class Settings(BaseSettings):
     # App Settings
-    app_name: str = "Sentinel Zero"
-    debug: bool = True
+    app_name: str = os.getenv("APP_NAME", "Sentinel Zero")
+    debug: bool = os.getenv("DEBUG", "True").lower() == "true"
     api_v1_prefix: str = "/api/v1"
     
     # Database Settings
-    # Defaulting to local sentinel_zero DB as requested
-    database_url: str = os.getenv("DATABASE_URL", "postgresql://postgres:(1tchy)Scrott@localhost:5432/sentinel_zero")
+    # All credentials moved to .env
+    database_url: str = os.getenv("DATABASE_URL")
+    test_database_url: str = os.getenv("TEST_DATABASE_URL")
     
     # Exchange Settings
-    # CCXT will use these for public data; keys optional for now
     exchange_list: List[str] = ["binance", "coinbase"]
     
     # Tier Settings (Signal Delays in Minutes)
-    tier_delay_free: int = 15
-    tier_delay_pro: int = 0
-    tier_delay_whale: int = 0
+    tier_delay_free: int = int(os.getenv("TIER_DELAY_FREE", "15"))
+    tier_delay_pro: int = int(os.getenv("TIER_DELAY_PRO", "0"))
+    tier_delay_whale: int = int(os.getenv("TIER_DELAY_WHALE", "0"))
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # Pydantic will automatically read from .env if present
+    model_config = SettingsConfigDict(
+        env_file=".env", 
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
 
 settings = Settings()

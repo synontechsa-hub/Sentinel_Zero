@@ -7,9 +7,8 @@ from backend.main import app
 from backend.models.database import Base, get_db
 from backend.core.config import settings
 
-# Test Database URL - allow override via env for CI
-DEFAULT_TEST_DB = "postgresql://postgres:(1tchy)Scrott@localhost:5432/sentinel_zero_test"
-TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", DEFAULT_TEST_DB)
+# Test Database URL - Priority: Environment Variable -> Config -> Default
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", settings.test_database_url)
 
 engine = create_engine(TEST_DATABASE_URL)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
