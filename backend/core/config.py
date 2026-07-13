@@ -9,9 +9,9 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     
     # Database Settings
-    # All credentials moved to .env
     database_url: str = os.getenv("DATABASE_URL")
     test_database_url: str = os.getenv("TEST_DATABASE_URL")
+    redis_url: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     
     # Exchange Settings
     exchange_list: List[str] = ["binance", "coinbase"]

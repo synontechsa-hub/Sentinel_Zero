@@ -14,10 +14,33 @@ from backend.services.analytics_service import AnalyticsService
 
 from backend.routers import auth
 
+import asyncio
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from backend.core.websocket_manager import manager
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Start Redis WebSocket Listener
+    task = asyncio.create_task(manager.setup_redis_listener(settings.redis_url))
+    yield
+    task.cancel()
+
 app = FastAPI(
     title=settings.app_name,
-    debug=settings.debug
+    debug=settings.debug,
+    lifespan=lifespan
 )
+
+@app.websocket("/ws/signals")
+async def websocket_endpoint(websocket: WebSocket):
+    await manager.connect(websocket)
+    try:
+        while True:
+            # Keep connection alive
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
 
 app.include_router(auth.router, prefix=settings.api_v1_prefix)
 

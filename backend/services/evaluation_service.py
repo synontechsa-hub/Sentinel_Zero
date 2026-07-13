@@ -4,12 +4,15 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 from backend.models.signal import Signal, SignalResult
 from backend.models.market import MarketData
+from backend.services.event_publisher import publisher
+from backend.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
 class EvaluationService:
     def __init__(self, db: Session):
         self.db = db
+        self.notification_service = NotificationService()
 
     async def evaluate_active_signals(self):
         """
@@ -48,9 +51,9 @@ class EvaluationService:
                     outcome = "expired"
             
             if outcome:
-                self._close_signal(signal, outcome, current_price)
+                await self._close_signal(signal, outcome, current_price)
 
-    def _close_signal(self, signal: Signal, outcome: str, closing_price: Decimal):
+    async def _close_signal(self, signal: Signal, outcome: str, closing_price: Decimal):
         """Finalize the signal and record results."""
         signal.status = outcome
         
@@ -73,4 +76,19 @@ class EvaluationService:
         
         self.db.add(result)
         self.db.commit()
+        
+        # Trigger Real-Time Alerts
+        publisher.publish_event("signal_closed", {
+            "id": str(signal.id),
+            "pair_name": signal.pair_name,
+            "outcome": outcome,
+            "pnl_pct": float(pnl_pct)
+        })
+        
+        await self.notification_service.send_closure_alert(
+            pair=signal.pair_name,
+            outcome=outcome,
+            pnl=float(pnl_pct)
+        )
+
         logger.info(f"Signal {signal.id} ({signal.pair_name}) closed as {outcome} with {pnl_pct:.2f}% PnL")

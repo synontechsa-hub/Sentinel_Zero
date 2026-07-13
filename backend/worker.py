@@ -5,6 +5,7 @@ import sys
 from backend.models.database import SessionLocal
 from backend.services.evaluation_service import EvaluationService
 from backend.services.maintenance_service import MaintenanceService
+from backend.services.event_publisher import publisher
 
 # Configure logging for the worker
 logging.basicConfig(
