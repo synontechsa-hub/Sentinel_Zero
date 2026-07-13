@@ -12,41 +12,14 @@ from backend.services.signal_generator import SignalGenerator
 from backend.services.evaluation_service import EvaluationService
 from backend.services.analytics_service import AnalyticsService
 
-import asyncio
-from contextlib import asynccontextmanager
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Start background evaluation loop
-    task = asyncio.create_with_task_group if False else asyncio.create_task(evaluation_loop())
-    yield
-    task.cancel()
-
-async def evaluation_loop():
-    """
-    Background loop to evaluate signals every 30 seconds.
-    """
-    while True:
-        try:
-            # We need a new session for each loop iteration
-            from backend.models.database import SessionLocal
-            db = SessionLocal()
-            try:
-                evaluator = EvaluationService(db)
-                await evaluator.evaluate_active_signals()
-            finally:
-                db.close()
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).error(f"Error in evaluation loop: {e}")
-        
-        await asyncio.sleep(30) # 30 seconds as approved
+from backend.routers import auth
 
 app = FastAPI(
     title=settings.app_name,
-    debug=settings.debug,
-    lifespan=lifespan
+    debug=settings.debug
 )
+
+app.include_router(auth.router, prefix=settings.api_v1_prefix)
 
 @app.get("/health")
 async def health_check():

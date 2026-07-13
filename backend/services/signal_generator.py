@@ -1,7 +1,8 @@
 import logging
-from typing import List, Dict
+from typing import List, Optional
 from decimal import Decimal
-from datetime import datetime
+import pandas as pd
+import pandas_ta as ta
 import uuid
 
 from backend.models.market import MarketData
@@ -12,67 +13,63 @@ logger = logging.getLogger(__name__)
 
 class SignalGenerator:
     """
-    Core engine for analyzing market data and generating trading signals.
-    Initially focuses on deterministic Technical Analysis (RSI, EMA).
+    Advanced Confluence Engine for signal generation.
+    Requires agreement between multiple technical indicators (RSI, EMA, MACD).
     """
 
-    @staticmethod
-    def analyze_rsi(prices: List[float], period: int = 14) -> float:
-        """Simple RSI calculation logic."""
-        if len(prices) < period + 1:
-            return 50.0 # Neutral
-            
-        gains = []
-        losses = []
-        for i in range(1, len(prices)):
-            diff = prices[i] - prices[i-1]
-            if diff > 0:
-                gains.append(diff)
-                losses.append(0)
-            else:
-                gains.append(0)
-                losses.append(abs(diff))
-                
-        avg_gain = sum(gains[-period:]) / period
-        avg_loss = sum(losses[-period:]) / period
-        
-        if avg_loss == 0:
-            return 100.0
-            
-        rs = avg_gain / avg_loss
-        rsi = 100 - (100 / (1 + rs))
-        return rsi
-
-    def generate_signal(self, pair_name: str, recent_data: List[MarketData]) -> Signal:
+    def generate_signal(self, pair_name: str, recent_data: List[MarketData]) -> Optional[Signal]:
         """
-        Analyzes recent snapshots and returns a Signal object if criteria are met.
+        Analyzes recent data and returns a Signal if confluence is detected.
         """
-        if not recent_data or len(recent_data) < 5:
+        if len(recent_data) < 30: # Need enough data for MACD and EMAs
             return None
 
-        prices = [float(d.price) for d in recent_data]
-        current_price = Decimal(str(prices[-1]))
+        # Convert to Pandas DataFrame
+        df = pd.DataFrame([
+            {"time": d.captured_at, "close": float(d.price)} 
+            for d in recent_data
+        ])
         
-        # Simple Logic: RSI-based
-        rsi = self.analyze_rsi(prices)
+        # Calculate Indicators using pandas-ta
+        df['RSI'] = df.ta.rsi(length=14)
+        df['EMA_20'] = df.ta.ema(length=20)
+        df['EMA_50'] = df.ta.ema(length=50)
+        macd = df.ta.macd()
+        df = pd.concat([df, macd], axis=1)
+        
+        last_row = df.iloc[-1]
+        prev_row = df.iloc[-2]
+        
+        current_price = Decimal(str(last_row['close']))
         
         signal_type = None
-        reasoning = ""
-        confidence = 0.0
+        reasons = []
         
-        if rsi < 30:
-            signal_type = "long"
-            reasoning = f"Oversold condition detected (RSI: {rsi:.2f}). Potential bullish reversal."
-            confidence = 0.75
-        elif rsi > 70:
-            signal_type = "short"
-            reasoning = f"Overbought condition detected (RSI: {rsi:.2f}). Potential bearish correction."
-            confidence = 0.75
+        # --- BULLISH CONFLUENCE ---
+        # 1. RSI Oversold (< 35)
+        # 2. Price > EMA 20 (Strong short-term momentum)
+        # 3. MACD Histogram is positive or turning positive
+        if last_row['RSI'] < 35 and last_row['close'] > last_row['EMA_20']:
+            if last_row['MACDh_12_26_9'] > prev_row['MACDh_12_26_9']:
+                signal_type = "long"
+                reasons.append(f"RSI Oversold ({last_row['RSI']:.1f})")
+                reasons.append("Positive EMA_20 breakout")
+                reasons.append("Bullish MACD momentum")
+
+        # --- BEARISH CONFLUENCE ---
+        # 1. RSI Overbought (> 65)
+        # 2. Price < EMA 20
+        # 3. MACD Histogram is negative or turning negative
+        elif last_row['RSI'] > 65 and last_row['close'] < last_row['EMA_20']:
+            if last_row['MACDh_12_26_9'] < prev_row['MACDh_12_26_9']:
+                signal_type = "short"
+                reasons.append(f"RSI Overbought ({last_row['RSI']:.1f})")
+                reasons.append("Negative EMA_20 breakout")
+                reasons.append("Bearish MACD momentum")
 
         if signal_type:
-            # Calculate basic TP/SL (e.g., 2% TP, 1% SL)
-            tp_multiplier = Decimal("1.02") if signal_type == "long" else Decimal("0.98")
-            sl_multiplier = Decimal("0.99") if signal_type == "long" else Decimal("1.01")
+            tp_multiplier = Decimal("1.03") if signal_type == "long" else Decimal("0.97")
+            sl_multiplier = Decimal("0.985") if signal_type == "long" else Decimal("1.015")
             
             return Signal(
                 id=uuid.uuid4(),
@@ -81,11 +78,11 @@ class SignalGenerator:
                 entry_price=current_price,
                 target_price=current_price * tp_multiplier,
                 stop_loss=current_price * sl_multiplier,
-                confidence_score=confidence,
-                reasoning=reasoning,
-                model_version="Sentinel_v1.0_RSI",
+                confidence_score=0.85, # Higher confidence due to confluence
+                reasoning=" + ".join(reasons),
+                model_version="Sentinel_v1.1_Confluence",
                 status="active",
-                min_tier_required="free" # Default to free for initial testing
+                min_tier_required="free"
             )
             
         return None

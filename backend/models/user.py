@@ -9,6 +9,7 @@ class User(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, nullable=False, index=True)
+    hashed_password = Column(String(255), nullable=True) # Will be required for new registrations
     subscription_tier = Column(String(50), default="free") # free, pro, whale
     payment_provider = Column(String(20), nullable=True)   # paypal, paddle, payoneer
     subscription_expires_at = Column(TIMESTAMP, nullable=True)
