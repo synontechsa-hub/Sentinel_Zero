@@ -107,7 +107,10 @@ class SignalGenerator:
         await self.notification_service.send_signal_alert(
             pair=signal.pair_name,
             signal_type=signal.signal_type,
-            price=float(signal.entry_price)
+            price=float(signal.entry_price),
+            tp=float(signal.target_price),
+            sl=float(signal.stop_loss),
+            reasoning=signal.reasoning
         )
         
         return signal

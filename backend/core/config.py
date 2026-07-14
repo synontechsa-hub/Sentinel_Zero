@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     
     # Exchange Settings
     exchange_list: List[str] = ["binance", "coinbase"]
+    major_pairs: List[str] = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT"]
+    
+    # WhatsApp Settings (Twilio)
+    twilio_account_sid: str = os.getenv("TWILIO_ACCOUNT_SID", "")
+    twilio_auth_token: str = os.getenv("TWILIO_AUTH_TOKEN", "")
+    twilio_whatsapp_from: str = os.getenv("TWILIO_WHATSAPP_FROM", "whatsapp:+14155238886") # Sandbox number
+    admin_phone_number: str = os.getenv("ADMIN_PHONE_NUMBER", "") # For testing alerts
     
     # Tier Settings (Signal Delays in Minutes)
     tier_delay_free: int = int(os.getenv("TIER_DELAY_FREE", "15"))
