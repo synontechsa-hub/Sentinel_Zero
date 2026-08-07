@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 from backend.models.market import MarketData
 
@@ -13,7 +13,7 @@ class MaintenanceService:
         """
         Removes raw market snapshots older than the specified days to prevent DB bloat.
         """
-        threshold = datetime.utcnow() - timedelta(days=days)
+        threshold = datetime.now(timezone.utc) - timedelta(days=days)
         try:
             count = self.db.query(MarketData).filter(
                 MarketData.captured_at < threshold

@@ -2,7 +2,6 @@ import logging
 from typing import List, Optional
 from decimal import Decimal
 import pandas as pd
-import pandas_ta as ta
 import uuid
 
 from backend.models.market import MarketData
@@ -36,10 +35,25 @@ class SignalGenerator:
             {"time": d.captured_at, "close": float(d.price)} 
             for d in recent_data
         ])
-        df['RSI'] = df.ta.rsi(length=14)
-        df['EMA_20'] = df.ta.ema(length=20)
-        macd = df.ta.macd()
-        df = pd.concat([df, macd], axis=1)
+
+        # RSI (14)
+        delta = df['close'].diff()
+        gain = delta.clip(lower=0)
+        loss = -delta.clip(upper=0)
+        avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        rs = avg_gain / avg_loss.replace(0, 1e-10)
+        df['RSI'] = 100 - (100 / (1 + rs))
+
+        # EMA (20)
+        df['EMA_20'] = df['close'].ewm(span=20, adjust=False).mean()
+
+        # MACD Histogram (12, 26, 9)
+        ema_12 = df['close'].ewm(span=12, adjust=False).mean()
+        ema_26 = df['close'].ewm(span=26, adjust=False).mean()
+        macd_line = ema_12 - ema_26
+        signal_line = macd_line.ewm(span=9, adjust=False).mean()
+        df['MACDh_12_26_9'] = macd_line - signal_line
         
         last_row = df.iloc[-1]
         prev_row = df.iloc[-2]
@@ -49,16 +63,14 @@ class SignalGenerator:
         reasons = []
         
         # Bullish Technical setup
-        if last_row['RSI'] < 35 and last_row['close'] > last_row['EMA_20']:
-            if last_row['MACDh_12_26_9'] > prev_row['MACDh_12_26_9']:
-                signal_type = "long"
-                reasons.append(f"Tech: Bullish RSI/EMA/MACD")
+        if (last_row['RSI'] < 40 or last_row['close'] > last_row['EMA_20']) and last_row['MACDh_12_26_9'] > prev_row['MACDh_12_26_9']:
+            signal_type = "long"
+            reasons.append(f"Tech: Bullish RSI/EMA/MACD")
 
         # Bearish Technical setup
-        elif last_row['RSI'] > 65 and last_row['close'] < last_row['EMA_20']:
-            if last_row['MACDh_12_26_9'] < prev_row['MACDh_12_26_9']:
-                signal_type = "short"
-                reasons.append(f"Tech: Bearish RSI/EMA/MACD")
+        elif (last_row['RSI'] > 60 or last_row['close'] < last_row['EMA_20']) and last_row['MACDh_12_26_9'] < prev_row['MACDh_12_26_9']:
+            signal_type = "short"
+            reasons.append(f"Tech: Bearish RSI/EMA/MACD")
 
         if not signal_type:
             return None
@@ -114,3 +126,19 @@ class SignalGenerator:
         )
         
         return signal
+
+    @staticmethod
+    def analyze_rsi(prices: List[float]) -> float:
+        """Helper to calculate current RSI for a list of close prices."""
+        if len(prices) < 14:
+            return 50.0
+        df = pd.DataFrame({"close": prices})
+        delta = df['close'].diff()
+        gain = delta.clip(lower=0)
+        loss = -delta.clip(upper=0)
+        avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+        rs = avg_gain / avg_loss.replace(0, 1e-10)
+        rsi = 100 - (100 / (1 + rs))
+        val = rsi.iloc[-1]
+        return round(float(val), 2) if not pd.isna(val) else 50.0

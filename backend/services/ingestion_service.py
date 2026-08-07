@@ -29,8 +29,8 @@ class IngestionService:
             
         for attempt in range(retries):
             try:
-                # CCXT fetch_ticker is usually synchronous, but we wrap in a simple wait
-                ticker = exchange.fetch_ticker(pair)
+                # CCXT fetch_ticker is usually synchronous, so run it in a worker thread
+                ticker = await asyncio.to_thread(exchange.fetch_ticker, pair)
                 
                 # Create market data record
                 market_entry = MarketData(

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from backend.models.user import User
 from backend.models.signal import Signal
@@ -18,7 +18,8 @@ class TierService:
         if signal.min_tier_required == "free":
             # Check for delay
             delay = timedelta(minutes=settings.tier_delay_free)
-            if datetime.utcnow() >= (signal.created_at + delay):
+            created_at = signal.created_at.replace(tzinfo=timezone.utc) if signal.created_at and signal.created_at.tzinfo is None else signal.created_at
+            if datetime.now(timezone.utc) >= (created_at + delay):
                 return True
                 
         return False

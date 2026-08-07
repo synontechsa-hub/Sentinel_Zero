@@ -19,9 +19,7 @@ def register(email: str, password: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Email already registered")
         
     hashed_pwd = hash_password(password)
-    new_user = User(email=email, subscription_tier="free")
-    # Note: In a real system, we'd store the hashed_pwd in a 'hashed_password' column
-    # Adding it here assuming the schema will be updated or using a placeholder
+    new_user = User(email=email, hashed_password=hashed_pwd, subscription_tier="free")
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
@@ -30,8 +28,7 @@ def register(email: str, password: str, db: Session = Depends(get_db)):
 @router.post("/login")
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == form_data.username).first()
-    # verify_password check would go here once hashed_password column is added
-    if not user:
+    if not user or not user.hashed_password or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",

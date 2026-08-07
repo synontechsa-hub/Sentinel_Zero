@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from backend.models.user import User
 
@@ -30,10 +30,12 @@ class BillingBridge:
         if user.subscription_tier == "free":
             return True
             
-        if user.subscription_expires_at and datetime.utcnow() > user.subscription_expires_at:
-            # Revert to free if expired
-            user.subscription_tier = "free"
-            self.db.commit()
-            return False
+        if user.subscription_expires_at:
+            expires_at = user.subscription_expires_at.replace(tzinfo=timezone.utc) if user.subscription_expires_at.tzinfo is None else user.subscription_expires_at
+            if datetime.now(timezone.utc) > expires_at:
+                # Revert to free if expired
+                user.subscription_tier = "free"
+                self.db.commit()
+                return False
             
         return True

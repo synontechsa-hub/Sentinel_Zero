@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from sqlalchemy.orm import Session
 from backend.models.signal import Signal, SignalResult
@@ -46,7 +46,8 @@ class EvaluationService:
             
             # Check for expiry (24 hours as approved)
             if not outcome:
-                duration = datetime.utcnow() - signal.created_at
+                created_at = signal.created_at.replace(tzinfo=timezone.utc) if signal.created_at and signal.created_at.tzinfo is None else signal.created_at
+                duration = datetime.now(timezone.utc) - created_at
                 if duration.total_seconds() > 86400: # 24 Hours
                     outcome = "expired"
             
@@ -64,14 +65,16 @@ class EvaluationService:
         else:
             pnl_pct = ((entry - closing_price) / entry) * 100
             
-        duration = datetime.utcnow() - signal.created_at
+        created_at = signal.created_at.replace(tzinfo=timezone.utc) if signal.created_at and signal.created_at.tzinfo is None else signal.created_at
+        now = datetime.now(timezone.utc)
+        duration = now - created_at
         
         result = SignalResult(
             signal_id=signal.id,
             outcome=outcome,
             pnl_pct=pnl_pct,
             duration_hours=duration.total_seconds() / 3600,
-            closed_at=datetime.utcnow()
+            closed_at=now
         )
         
         self.db.add(result)
